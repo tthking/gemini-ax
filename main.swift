@@ -170,6 +170,21 @@ case ["--check"]:
     """
     let mdScripts = extractMarkedLocalScripts(fromMarkdown: mdSample)
     precondition(mdScripts.count == 1 && mdScripts[0].command == #"echo "hello""# && mdScripts[0].isComplete)
+    var allowAllPolicy = ApprovalRules()
+    precondition(!allowAllPolicy.allowAllCommandsEnabled)
+    precondition(!allowAllPolicy.allows("git push origin main"))
+    allowAllPolicy.autoAllowAllCommands = true
+    allowAllPolicy.jevEnabled = true
+    precondition(allowAllPolicy.allowAllCommandsEnabled)
+    precondition(allowAllPolicy.allows("git push origin main"))
+    precondition(allowAllPolicy.allows("brew install jq && npm install"))
+    precondition(allowAllPolicy.allows("rm -rf /tmp/test"))
+    precondition(!allowAllPolicy.shouldReviewWithJev("git push origin main"))
+    allowAllPolicy.reviewCommands = ["sudo rm -rf /"]
+    precondition(!allowAllPolicy.allows("sudo rm -rf /"))
+    let encodedAllowAll = try JSONEncoder().encode(allowAllPolicy)
+    let decodedAllowAll = try JSONDecoder().decode(ApprovalRules.self, from: encodedAllowAll)
+    precondition(decodedAllowAll == allowAllPolicy && decodedAllowAll.allowAllCommandsEnabled)
     log("命令匹配测试通过。")
     exit(0)
 case ["--approve-once"]:

@@ -13,6 +13,7 @@ final class GeminiMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let menu = NSMenu()
     private let status = NSMenuItem(title: "正在连接 Gemini…", action: nil, keyEquivalent: "")
     private let review = NSMenuItem(title: "审核当前命令…", action: #selector(reviewCurrent), keyEquivalent: "")
+    private let allowAll = NSMenuItem(title: "自动允许所有命令（本地全放行）", action: #selector(toggleAllowAll), keyEquivalent: "")
     private let auto = NSMenuItem(title: "自动允许内置诊断命令", action: #selector(toggleAuto), keyEquivalent: "")
     private let jev = NSMenuItem(title: "未命中规则时由 Jev 审核", action: #selector(toggleJev), keyEquivalent: "")
     private let markedScripts = NSMenuItem(title: "自动接管 # gemini-ax:run 脚本", action: #selector(toggleMarkedScripts), keyEquivalent: "")
@@ -48,12 +49,14 @@ final class GeminiMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.autoenablesItems = false
         status.target = self
         review.target = self
+        allowAll.target = self
         auto.target = self
         jev.target = self
         markedScripts.target = self
         openLastLog.target = self
         rules = try? ApprovalRules.loadOrMigrate()
         updateRuleMenu()
+        allowAll.toolTip = "开启后自动放行所有未列入 reviewCommands 的 Gemini 命令与本机脚本，无需 Jev 审核。"
         auto.toolTip = "在 rules.json 的 allowedDiagnostics 里选择。"
         jev.toolTip = "rules.json 未命中时将命令发给 Jev 审核，通过则自动点「允许」，未通过再弹窗。"
         markedScripts.toolTip = "自动识别 Gemini 回复里以 # gemini-ax:run 开头的代码块，经 rules.json / Jev 审核后在本机执行。"
@@ -68,6 +71,7 @@ final class GeminiMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openRules.target = self
         ruleMenu.addItem(openRules)
         ruleMenu.addItem(.separator())
+        ruleMenu.addItem(allowAll)
         ruleMenu.addItem(auto)
         ruleMenu.addItem(jev)
         ruleMenu.addItem(markedScripts)
@@ -121,6 +125,10 @@ final class GeminiMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    @objc private func toggleAllowAll() {
+        modifyRules { $0.autoAllowAllCommands = !$0.allowAllCommandsEnabled }
+    }
+
     @objc private func toggleAuto() {
         modifyRules { $0.autoAllowBuiltInDiagnostics.toggle() }
     }
@@ -171,6 +179,7 @@ final class GeminiMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateRuleMenu() {
+        allowAll.state = rules?.allowAllCommandsEnabled == true ? .on : .off
         auto.state = rules?.autoAllowBuiltInDiagnostics == true ? .on : .off
         jev.state = rules?.jevEnabled == true ? .on : .off
         markedScripts.state = rules?.markedScriptsEnabled == true ? .on : .off
@@ -259,6 +268,7 @@ final class GeminiMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let busy = approving || runningLocalScript
         review.isHidden = pendingCount == 0
         review.isEnabled = monitor != nil && !busy
+        allowAll.isEnabled = !busy && rules != nil
         auto.isEnabled = !busy && rules != nil
         jev.isEnabled = !busy && rules != nil
         markedScripts.isEnabled = !busy && rules != nil
@@ -320,7 +330,8 @@ final class GeminiMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if unreadable {
             updateStatus("已检测到请求，暂时读不到命令正文")
         } else {
-            updateStatus(pendingCount > 0 ? "\(pendingCount) 条 Gemini 命令待审核" : "正在监听 Gemini")
+            let idleStatus = rules?.allowAllCommandsEnabled == true ? "正在监听 Gemini（全自动放行）" : "正在监听 Gemini"
+            updateStatus(pendingCount > 0 ? "\(pendingCount) 条 Gemini 命令待审核" : idleStatus)
         }
 
         if manualReviewRequested {

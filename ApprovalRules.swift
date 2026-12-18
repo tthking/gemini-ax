@@ -3,6 +3,7 @@ import Foundation
 struct ApprovalRules: Codable, Equatable {
     var version = 1
     var autoAllowBuiltInDiagnostics = true
+    var autoAllowAllCommands: Bool?
     var allowedDiagnostics = readOnlyCommands
     var allowedCommands: [String] = []
     var trustedADBHosts: [String] = []
@@ -34,6 +35,10 @@ struct ApprovalRules: Codable, Equatable {
         autoRunMarkedScripts ?? true
     }
 
+    var allowAllCommandsEnabled: Bool {
+        autoAllowAllCommands ?? false
+    }
+
     func requiresReview(_ command: String) -> Bool {
         guard !reviewCommands.isEmpty else { return false }
         if requiresReviewOfPart(command) ||
@@ -51,6 +56,7 @@ struct ApprovalRules: Codable, Equatable {
 
     func allows(_ command: String) -> Bool {
         guard !requiresReview(command) else { return false }
+        if allowAllCommandsEnabled { return true }
         let builtIns = self.builtIns
         let remembered = Set(allowedCommands)
         let hosts = Set(trustedADBHosts)
